@@ -77,6 +77,7 @@ package main
 import (
 	"bytes"
 	"flag"
+	"fmt"
 	"go/format"
 	"io/ioutil"
 	"log"
@@ -100,20 +101,7 @@ func main() {
 	}
 	types := strings.Split(*typeNames, ",")
 
-	// Only one directory at a time can be processed, and the default is ".".
-	dir := "."
-	if args := flag.Args(); len(args) == 1 {
-		dir = args[0]
-	} else if len(args) > 1 {
-		log.Fatalf("only one directory at a time")
-	}
-	dir, err := filepath.Abs(dir)
-	if err != nil {
-		log.Fatalf("unable to determine absolute filepath for requested path %s: %v",
-			dir, err)
-	}
-
-	pkg, err := parser.ParsePackage(dir)
+	pkg, dir, err := parseInput(flag.Args())
 	if err != nil {
 		log.Fatalf("parsing package: %v", err)
 	}
@@ -157,4 +145,39 @@ func main() {
 			log.Fatalf("writing output: %s", err)
 		}
 	}
+}
+
+// parseInput returns the requested package and the directory for generated files.
+func parseInput(args []string) (*parser.Package, string, error) {
+	if len(args) == 0 {
+		args = []string{"."}
+	}
+	path, err := filepath.Abs(args[0])
+	if err != nil {
+		return nil, "", err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, "", err
+	}
+	if info.IsDir() {
+		if len(args) != 1 {
+			return nil, "", fmt.Errorf("only one directory at a time")
+		}
+		pkg, err := parser.ParsePackage(path)
+		return pkg, path, err
+	}
+
+	dir := filepath.Dir(path)
+	for _, name := range args {
+		file, err := filepath.Abs(name)
+		if err != nil {
+			return nil, "", err
+		}
+		if filepath.Dir(file) != dir || filepath.Ext(file) != ".go" {
+			return nil, "", fmt.Errorf("expected Go files in %s, got %s", dir, name)
+		}
+	}
+	pkg, err := parser.ParseFiles(args...)
+	return pkg, dir, err
 }
