@@ -51,12 +51,26 @@ func ParsePackage(directory string) (*Package, error) {
 		return nil, fmt.Errorf("couldn't load package: %v", err)
 	}
 
-	pkgInfo := program.Package(p.ImportPath)
+	return newPackage(program.Package(p.ImportPath)), nil
+}
+
+// ParseFiles parses a single package consisting of the named Go source files.
+func ParseFiles(filenames ...string) (*Package, error) {
+	conf := loader.Config{TypeChecker: types.Config{FakeImportC: true}}
+	conf.CreateFromFilenames("", filenames...)
+	program, err := conf.Load()
+	if err != nil {
+		return nil, fmt.Errorf("couldn't load files: %v", err)
+	}
+	return newPackage(program.Created[0]), nil
+}
+
+func newPackage(pkgInfo *loader.PackageInfo) *Package {
 	return &Package{
 		Name:  pkgInfo.Pkg.Name(),
 		files: pkgInfo.Files,
 		defs:  pkgInfo.Defs,
-	}, nil
+	}
 }
 
 // generate produces the String method for the named type.
